@@ -305,6 +305,14 @@ LprEngine::LprEngine(bool verbose): verboseLogs(verbose), impl(std::make_unique<
 
     impl->sessionOptions.AddConfigEntry("session.intra_op.allow_spinning", "0");
 
+#ifdef __ANDROID__
+    // KleidiAI's SME/SME2 kernels run only when the CPU reports SME, and that report is not always true:
+    // onnxruntime 1.23.2 ran an SME2 kernel on SME-only Snapdragon 8 Elite Gen 5 phones, and an Android
+    // emulator on an Apple M4 Mac reports SME2 that its hypervisor cannot run. Both crash the app with
+    // SIGILL. Without KleidiAI, convolutions run on XNNPACK and the regular MLAS kernels on every CPU.
+    impl->sessionOptions.AddConfigEntry("mlas.disable_kleidiai", "1");
+#endif
+
     try {
         impl->sessionOptions.AppendExecutionProvider(
             "NNAPI",
