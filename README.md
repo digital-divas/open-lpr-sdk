@@ -290,6 +290,43 @@ cd android
 Both run the SDK on the photos in `dataset/`, each named after its plate, and check invalid input. Pull
 requests run them in CI (`.github/workflows/tests.yml`).
 
+## Releasing
+
+Every push to `main` runs the **Build & Release** workflow (`.github/workflows/release.yml`) and publishes a
+prerelease named `Build 0.0.0 (#<run>)`, tag `build-<run>`, with the artifacts built as version `0.0.0`. Use it to
+test a change before releasing a version.
+
+To release version `X.Y.Z`:
+
+1. With the changes merged into `main`, create and push the tag `vX.Y.Z` on it:
+
+    ```sh
+    git checkout main && git pull
+    git tag vX.Y.Z
+    git push origin vX.Y.Z
+    ```
+
+    The workflow builds every platform and publishes the release `Release vX.Y.Z` with:
+
+    - `open-lpr-sdk-android-X.Y.Z.aar`
+    - `LprSdk.xcframework.zip`
+    - `open-lpr-sdk-linux-x64-X.Y.Z.tgz`
+    - `open-lpr-sdk-osx-arm64-X.Y.Z.tgz`
+
+2. Update the Swift package in [open-lpr-sdk-ios](https://github.com/digital-divas/open-lpr-sdk-ios), which only
+   points to the XCFramework of this release:
+
+    - in `Package.swift`, set `url` to
+      `https://github.com/digital-divas/open-lpr-sdk/releases/download/vX.Y.Z/LprSdk.xcframework.zip` and `checksum` to
+      the SHA-256 of that zip (`shasum -a 256 LprSdk.xcframework.zip`, the same value as
+      `swift package compute-checksum`, also printed as `CHECKSUM=` in the log of the `build-ios` job);
+    - commit it as `Update LprSdk to version X.Y.Z`;
+    - create the tag `X.Y.Z` (without the `v`) and a release with the same name. Swift Package Manager resolves
+      versions from these tags.
+
+3. Apps that pin the AAR by SHA-256, as in the Gradle snippet above, take the new version together with the SHA-256
+   of `open-lpr-sdk-android-X.Y.Z.aar` (`shasum -a 256 open-lpr-sdk-android-X.Y.Z.aar`).
+
 ## How it works
 
 _The models used by the sdk were generated using the script `export_models.py`._
