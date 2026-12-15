@@ -203,6 +203,16 @@ if(NOT IOS AND NOT ANDROID)
 
     include_directories(third_party/stb)
 
+    # On Linux the library's soname is libonnxruntime.so.1, but the repository only has
+    # libonnxruntime.so.1.23.2: the executables look for the soname next to them in the build dir.
+    if(NOT APPLE)
+        file(CREATE_LINK
+            ${ONNXRUNTIME_DIR}/libonnxruntime.so.1.23.2
+            ${CMAKE_BINARY_DIR}/libonnxruntime.so.1
+            SYMBOLIC
+        )
+    endif()
+
     add_executable(open_lpr
         tests/test.cpp
     )
@@ -210,7 +220,7 @@ if(NOT IOS AND NOT ANDROID)
     add_dependencies(open_lpr models_embedded)
 
     set_target_properties(open_lpr PROPERTIES
-        BUILD_RPATH ${ONNXRUNTIME_DIR}
+        BUILD_RPATH "${ONNXRUNTIME_DIR};${CMAKE_BINARY_DIR}"
     )
 
     set_target_properties(open_lpr PROPERTIES
@@ -221,5 +231,38 @@ if(NOT IOS AND NOT ANDROID)
         open_lpr
         lpr_sdk_shared
     )
+
+    #
+    # -------- Tests (ctest --test-dir build --output-on-failure) ----------
+    #
+
+    enable_testing()
+
+    add_executable(lpr_tests
+        tests/lpr_tests.cpp
+    )
+
+    target_compile_definitions(lpr_tests PRIVATE
+        LPR_DATASET_DIR="${CMAKE_SOURCE_DIR}/dataset"
+    )
+
+    set_target_properties(lpr_tests PROPERTIES
+        BUILD_RPATH "${ONNXRUNTIME_DIR};${CMAKE_BINARY_DIR}"
+    )
+
+    target_link_libraries(
+        lpr_tests
+        lpr_sdk_shared
+    )
+
+    foreach(TEST_NAME dataset invalid_input empty_frames max_results many_engines)
+        add_test(NAME ${TEST_NAME} COMMAND lpr_tests ${TEST_NAME})
+        if(NOT APPLE)
+            # The run path is not inherited: liblpr_sdk_shared.so looks for libonnxruntime.so.1 on its own.
+            set_tests_properties(${TEST_NAME} PROPERTIES
+                ENVIRONMENT "LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}"
+            )
+        endif()
+    endforeach()
 
 endif()

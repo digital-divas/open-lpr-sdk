@@ -1,6 +1,7 @@
 package com.digitaldivas.openlprsdk
 
 import android.util.Log
+import java.io.Closeable
 
 data class LprDetection(
         val plate: String,
@@ -11,7 +12,11 @@ data class LprDetection(
         val y2: Int
 )
 
-class OpenLprSdk {
+/**
+ * On-device plate recognition. [process] and [close] may be called from different threads: they are
+ * synchronized, so closing never frees the native engine in the middle of a frame.
+ */
+class OpenLprSdk : Closeable {
 
     private var enginePtr: Long = 0
     private val TAG = "OpenLprSdk"
@@ -24,10 +29,15 @@ class OpenLprSdk {
 
         Log.d(TAG, "Initializing LPR engine...")
         enginePtr = nativeCreate()
+        if (enginePtr == 0L) {
+            throw IllegalStateException("Could not create the LPR engine, see the LPR_SDK log")
+        }
         Log.d(TAG, "LPR engine initialized")
     }
 
-    fun close() {
+    /** Frees the native engine. Calling it again does nothing. */
+    @Synchronized
+    override fun close() {
         if (enginePtr != 0L) {
             nativeDestroy(enginePtr)
             enginePtr = 0L
@@ -35,8 +45,16 @@ class OpenLprSdk {
         }
     }
 
+    /**
+     * Recognizes plates in a BGR frame ([width] * [height] * 3 bytes). Returns no detections after
+     * [close] or for a width or height <= 0; throws [IllegalArgumentException] when [frame] is smaller
+     * than the size says.
+     */
+    @Synchronized
     fun process(frame: ByteArray, width: Int, height: Int): Array<LprDetection> {
-
+        if (enginePtr == 0L) {
+            return emptyArray()
+        }
         return nativeProcess(enginePtr, frame, width, height)
     }
 
