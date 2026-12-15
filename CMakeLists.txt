@@ -257,6 +257,12 @@ if(NOT IOS AND NOT ANDROID)
 
     foreach(TEST_NAME dataset invalid_input empty_frames max_results many_engines)
         add_test(NAME ${TEST_NAME} COMMAND lpr_tests ${TEST_NAME})
+        if(NOT APPLE)
+            # The run path is not inherited: liblpr_sdk_shared.so looks for libonnxruntime.so.1 on its own.
+            set_tests_properties(${TEST_NAME} PROPERTIES
+                ENVIRONMENT "LD_LIBRARY_PATH=${CMAKE_BINARY_DIR}"
+            )
+        endif()
     endforeach()
 
 endif()
