@@ -24,6 +24,7 @@ struct LprEngine::LprEngineImpl {
 
 #include <vector>
 #include <cmath>
+#include <cstring>
 #include <algorithm>
 #include <numeric>
 #include <thread>
@@ -72,6 +73,10 @@ struct Image {
 
 // Bilinear resize
 static Image resize_bilinear(const Image& src, int new_w, int new_h) {
+    if (new_w <= 0 || new_h <= 0 || src.w <= 0 || src.h <= 0) {
+        return Image{0, 0, src.c};
+    }
+
     Image dst{new_w, new_h, src.c};
     dst.data.resize(new_w * new_h * src.c);
 
@@ -130,6 +135,11 @@ static Image crop_image(const Image& src, int x1, int y1, int x2, int y2) {
     int w = x2 - x1;
     int h = y2 - y1;
 
+    // A box outside the frame, or with x2 <= x1, has nothing to crop.
+    if (w <= 0 || h <= 0) {
+        return Image{0, 0, 3};
+    }
+
     Image out{w, h, 3};
     out.data.resize(w * h * 3);
 
@@ -149,8 +159,9 @@ static Image ocr_preprocess(const Image& img, int target_w = 128, int target_h =
 
     float scale = std::min(float(target_w) / img.w, float(target_h) / img.h);
 
-    int new_w = int(img.w * scale);
-    int new_h = int(img.h * scale);
+    // A very wide or very tall crop would round one side down to 0 pixels.
+    int new_w = std::max(1, int(img.w * scale));
+    int new_h = std::max(1, int(img.h * scale));
 
     Image resized = resize_bilinear(img, new_w, new_h);
 
@@ -379,6 +390,10 @@ std::vector<LprResult> LprEngine::run_plate_detector(
     int width,
     int height
 ) {
+    if (frame == nullptr || width <= 0 || height <= 0) {
+        return {};
+    }
+
     auto t0 = now_ms();
 
     Image img{width, height, 3};
@@ -478,6 +493,9 @@ std::vector<LprResult> LprEngine::run_plate_detector(
             LprResult r;
 
             Image crop = crop_image(img, d.x1, d.y1, d.x2, d.y2);
+            if (crop.w <= 0 || crop.h <= 0) {
+                continue;
+            }
 
             Image ocr_img = ocr_preprocess(crop);
 
@@ -537,6 +555,10 @@ std::vector<Detection> LprEngine::run_yolo(
     int width,
     int height
 ) {
+    if (frame == nullptr || width <= 0 || height <= 0) {
+        return {};
+    }
+
     Image img{width, height, 3};
     img.data.assign(frame, frame + width * height * 3);
 
@@ -638,6 +660,10 @@ std::vector<LprResult> LprEngine::process(
     int width,
     int height
 ) {
+    if (frame == nullptr || width <= 0 || height <= 0) {
+        return {};
+    }
+
     auto t0 = now_ms();
     auto vehicles = run_yolo(frame, width, height);
     auto t1 = now_ms();
