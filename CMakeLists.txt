@@ -222,4 +222,31 @@ if(NOT IOS AND NOT ANDROID)
         lpr_sdk_shared
     )
 
+    #
+    # -------- Tests (ctest --test-dir build --output-on-failure) ----------
+    #
+
+    enable_testing()
+
+    add_executable(lpr_tests
+        tests/lpr_tests.cpp
+    )
+
+    target_compile_definitions(lpr_tests PRIVATE
+        LPR_DATASET_DIR="${CMAKE_SOURCE_DIR}/dataset"
+    )
+
+    set_target_properties(lpr_tests PROPERTIES
+        BUILD_RPATH ${ONNXRUNTIME_DIR}
+    )
+
+    target_link_libraries(
+        lpr_tests
+        lpr_sdk_shared
+    )
+
+    foreach(TEST_NAME dataset invalid_input empty_frames max_results many_engines)
+        add_test(NAME ${TEST_NAME} COMMAND lpr_tests ${TEST_NAME})
+    endforeach()
+
 endif()
