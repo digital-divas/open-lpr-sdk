@@ -203,6 +203,16 @@ if(NOT IOS AND NOT ANDROID)
 
     include_directories(third_party/stb)
 
+    # On Linux the library's soname is libonnxruntime.so.1, but the repository only has
+    # libonnxruntime.so.1.23.2: the executables look for the soname next to them in the build dir.
+    if(NOT APPLE)
+        file(CREATE_LINK
+            ${ONNXRUNTIME_DIR}/libonnxruntime.so.1.23.2
+            ${CMAKE_BINARY_DIR}/libonnxruntime.so.1
+            SYMBOLIC
+        )
+    endif()
+
     add_executable(open_lpr
         tests/test.cpp
     )
@@ -210,7 +220,7 @@ if(NOT IOS AND NOT ANDROID)
     add_dependencies(open_lpr models_embedded)
 
     set_target_properties(open_lpr PROPERTIES
-        BUILD_RPATH ${ONNXRUNTIME_DIR}
+        BUILD_RPATH "${ONNXRUNTIME_DIR};${CMAKE_BINARY_DIR}"
     )
 
     set_target_properties(open_lpr PROPERTIES
@@ -237,7 +247,7 @@ if(NOT IOS AND NOT ANDROID)
     )
 
     set_target_properties(lpr_tests PROPERTIES
-        BUILD_RPATH ${ONNXRUNTIME_DIR}
+        BUILD_RPATH "${ONNXRUNTIME_DIR};${CMAKE_BINARY_DIR}"
     )
 
     target_link_libraries(
