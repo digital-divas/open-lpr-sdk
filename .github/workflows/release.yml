@@ -115,6 +115,13 @@ jobs:
           name: models
           path: models/
 
+      # Gradle 8.14 does not run on the runner's default JDK (25), as in the tests workflow.
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
