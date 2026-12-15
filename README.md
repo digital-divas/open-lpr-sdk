@@ -86,13 +86,21 @@ The SDK is automatically downloaded during build time.
 1. Add to your build.gradle (app)
 
     ```gradle
-    def lprVersion = "1.0.0"
-    def lprSdkFile = file("$buildDir/openlprsdk-$lprVersion.aar")
+    def lprSdkVersion = "1.0.11"
+    // SHA-256 of open-lpr-sdk-android-<version>.aar, shown on the release page.
+    def lprSdkSha256 = "<sha256 of the release AAR>"
+    def lprSdkFile = file("$projectDir/libs/open-lpr-sdk-android-${lprSdkVersion}.aar")
+
+    def sha256Of = { File f ->
+        def digest = java.security.MessageDigest.getInstance("SHA-256")
+        f.eachByte(1 << 16) { byte[] buffer, int length -> digest.update(buffer, 0, length) }
+        digest.digest().encodeHex().toString()
+    }
 
     tasks.register("downloadLprSdk") {
+        outputs.file(lprSdkFile)
         doLast {
-            if (lprSdkFile.exists()) {
-                println("OpenLPR SDK already exists")
+            if (lprSdkFile.exists() && sha256Of(lprSdkFile) == lprSdkSha256) {
                 return
             }
 
@@ -108,8 +116,10 @@ The SDK is automatically downloaded during build time.
                 }
             }
 
-            println("Downloaded OpenLPR SDK successfully.")
-
+            if (sha256Of(lprSdkFile) != lprSdkSha256) {
+                lprSdkFile.delete()
+                throw new GradleException("OpenLPR SDK ${lprSdkVersion}: unexpected SHA-256")
+            }
         }
     }
 
@@ -129,12 +139,20 @@ The SDK is automatically downloaded during build time.
 
         private val sdk = OpenLprSdk()
 
-        fun process() {
+        // frame: BGR, 3 bytes per pixel (width * height * 3 bytes)
+        fun process(frame: ByteArray, width: Int, height: Int) {
             val detections = sdk.process(frame, width, height)
+        }
+
+        fun stop() {
+            sdk.close()
         }
 
     }
     ```
+
+    `process` and `close` can be called from different threads. After `close`, `process` returns no
+    detections. A `frame` smaller than `width * height * 3` throws `IllegalArgumentException`.
 
 ### iOS (Swift Package Manager)
 
@@ -253,11 +271,31 @@ xattr -rd com.apple.quarantine .
 - No external model download is required
 - CPU-only (no GPU dependency)
 
+## Tests
+
+Desktop (macOS arm64 or Linux x64), after exporting the models with `export_models.py`:
+
+```sh
+./build.sh
+ctest --test-dir build --output-on-failure
+```
+
+Android, with a device or emulator connected and the native libraries built by `build-android.sh`:
+
+```sh
+cd android
+./gradlew :openlprsdk:connectedDebugAndroidTest
+```
+
+Both run the SDK on the photos in `dataset/`, each named after its plate, and check invalid input. Pull
+requests run them in CI (`.github/workflows/tests.yml`).
+
 ## How it works
 
 _The models used by the sdk were generated using the script `export_models.py`._
 
-The pipeline consists of two neural networks:
+The pipeline consists of three neural networks:
 
+- Vehicle detector - [YOLO11n](https://docs.ultralytics.com/models/yolo11/) (COCO), to crop each vehicle before looking for its plate
 - Plate Detector - [YOLOv11x: Detecção de Placas Brasileiras](https://huggingface.co/wh0am-i/yolov11x-BrPlate) by `wh0am-i`.
 - Plate OCR - [fast-plate-ocr](https://github.com/ankandrew/fast-plate-ocr) by `ankandrew`
